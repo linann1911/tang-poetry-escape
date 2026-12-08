@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>大唐藏詩閣・密室逃脫</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tone.js 用於古風互動音效（免外部音檔） -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- Google Fonts: 思源宋體 + 思源黑體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-night: #121622;
+      --bg-card: #1c2233;
+      --parchment: #f7f1e1;
+      --parchment-dark: #e8dcc0;
+      --ink: #241e1a;
+      --gold: #d4a650;
+      --gold-light: #f3d285;
+      --vermilion: #b9382c;
+      --jade: #2e7d67;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: var(--bg-night);
+      background-image:
+        radial-gradient(circle at 20% 15%, rgba(212, 166, 80, 0.12) 0%, transparent 45%),
+        radial-gradient(circle at 80% 85%, rgba(185, 56, 44, 0.12) 0%, transparent 45%);
+      color: #f3ece0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-serif-tc {
+      font-family: 'Noto Serif TC', serif;
+    }
+
+    /* 宣紙質感卡片 */
+    .parchment-panel {
+      background-color: var(--parchment);
+      background-image: radial-gradient(rgba(139, 108, 66, 0.06) 1px, transparent 0);
+      background-size: 16px 16px;
+      color: var(--ink);
+      border: 2px solid #c9b489;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(184, 152, 98, 0.25);
+    }
+
+    /* 古典印章按鈕 */
+    .seal-tile {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .seal-tile:active {
+      transform: scale(0.93);
+    }
+    .seal-tile.used {
+      opacity: 0.35;
+      pointer-events: none;
+      transform: scale(0.95);
+    }
+
+    /* 密碼槽位 */
+    .code-slot {
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+    .code-slot.filled {
+      background-color: #b9382c;
+      color: #fffaf0;
+      border-color: #8f241a;
+      box-shadow: 0 4px 10px rgba(185, 56, 44, 0.35);
+    }
+
+    /* 搖晃錯誤動畫 */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: shake 0.42s ease-in-out;
+    }
+
+    /* 解鎖發光動畫 */
+    @keyframes unlockPop {
+      0% { transform: scale(0.92); opacity: 0.5; }
+      60% { transform: scale(1.03); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-unlock {
+      animation: unlockPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 燈籠微光 */
+    @keyframes lanternGlow {
+      0%, 100% { filter: drop-shadow(0 0 8px rgba(243, 210, 133, 0.55)); }
+      50% { filter: drop-shadow(0 0 18px rgba(243, 210, 133, 0.9)); }
+    }
+    .lantern-glow {
+      animation: lanternGlow 3s ease-in-out infinite;
+    }
+
+    /* 證書印章 */
+    .cert-stamp {
+      border: 3px solid #b9382c;
+      color: #b9382c;
+      transform: rotate(-10deg);
+      box-shadow: inset 0 0 0 2px #f7f1e1, inset 0 0 0 4px #b9382c;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+  <!-- 頂部狀態列（遊戲進行中顯示） -->
+  <header id="hud-bar" class="hidden sticky top-0 z-30 bg-[#161b2a]/95 backdrop-blur border-b border-amber-500/30 px-4 py-3 shadow-lg">
+    <div class="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- 左側：標題與玩家資訊 -->
+      <div class="flex items-center gap-3">
+        <span class="text-2xl lantern-glow" aria-hidden="true">🏮</span>
+        <div>
+          <h1 class="font-serif-tc text-base sm:text-lg font-bold text-amber-200 leading-tight">大唐藏詩閣</h1>
+          <p id="hud-player" class="text-xs text-slate-300">鑑定師：--</p>
+        </div>
+      </div>
+
+      <!-- 中間：三道鎖進度 -->
+      <div class="flex items-center gap-2 sm:gap-3 bg-slate-900/70 px-3 py-1.5 rounded-full border border-amber-500/25">
+        <div id="prog-1" class="flex items-center gap-1 text-xs sm:text-sm font-medium text-amber-300">
+          <span class="lock-icon">🔒</span><span class="hidden sm:inline">第一鎖</span>
+        </div>
+        <span class="text-slate-600">→</span>
+        <div id="prog-2" class="flex items-center gap-1 text-xs sm:text-sm font-medium text-slate-400">
+          <span class="lock-icon">🔒</span><span class="hidden sm:inline">第二鎖</span>
+        </div>
+        <span class="text-slate-600">→</span>
+        <div id="prog-3" class="flex items-center gap-1 text-xs sm:text-sm font-medium text-slate-400">
+          <span class="lock-icon">🔒</span><span class="hidden sm:inline">終極鎖</span>
+        </div>
+      </div>
+
+      <!-- 右側：計時器、錦囊、音效 -->
+      <div class="flex items-center gap-2">
+        <div class="bg-slate-900/80 border border-amber-500/30 rounded-lg px-2.5 py-1 text-sm font-mono text-amber-200 flex items-center gap-1.5">
+          <span>⏳</span><span id="hud-timer">00:00</span>
+        </div>
+        <button id="btn-hint" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-medium transition">
+          📜 錦囊
+        </button>
+        <button id="btn-sound" type="button" aria-label="切換音效" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm transition">
+          🔊
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="flex-1 flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-4xl">
+
+      <!-- ==================== 畫面 0：入口大廳 ==================== -->
+      <section id="screen-intro" class="parchment-panel rounded-2xl p-6 sm:p-10 text-center relative overflow-hidden">
+        <div class="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-amber-900/10 border border-amber-800/30 text-amber-900 text-xs sm:text-sm font-bold mb-4">
+          <span>🏯</span><span>五年級國語・古詩詞實境解謎</span>
+        </div>
+
+        <h1 class="font-serif-tc text-3xl sm:text-5xl font-black text-[#241e1a] tracking-wider mb-3">
+          大唐藏詩閣・密室逃脫
+        </h1>
+        <p class="text-sm sm:text-base text-[#5c4a38] max-w-xl mx-auto leading-relaxed mb-6">
+          酉時鐘響，藏詩閣的朱紅大門竟自動反鎖了！<br class="hidden sm:inline" />
+          請拿出你的<strong class="text-[#b9382c]">《詩派解說學習卡》筆記</strong>，運用對六首唐詩「作者」與「韻腳」的記憶，依序解開三道古詩機關鎖，在天黑前成功逃脫！
+        </p>
+
+        <!-- 三道關卡預告 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto mb-8 text-left">
+          <div class="bg-white/70 border border-amber-900/20 rounded-xl p-3.5">
+            <div class="text-xs font-bold text-[#b9382c] mb-1">第一道機關</div>
+            <div class="font-serif-tc font-bold text-base text-[#241e1a]">🔏 詩人身分鎖</div>
+            <p class="text-xs text-[#6b5a48] mt-1">辨識名句背後的四位大唐詩人姓氏。</p>
+          </div>
+          <div class="bg-white/70 border border-amber-900/20 rounded-xl p-3.5">
+            <div class="text-xs font-bold text-[#b9382c] mb-1">第二道機關</div>
+            <div class="font-serif-tc font-bold text-base text-[#241e1a]">🧭 韻腳羅盤鎖</div>
+            <p class="text-xs text-[#6b5a48] mt-1">比對六首絕句的押韻規律與共通韻字。</p>
+          </div>
+          <div class="bg-white/70 border border-amber-900/20 rounded-xl p-3.5">
+            <div class="text-xs font-bold text-[#b9382c] mb-1">終極機關</div>
+            <div class="font-serif-tc font-bold text-base text-[#241e1a]">🚪 藏詩總大門</div>
+            <p class="text-xs text-[#6b5a48] mt-1">破解《鳥》的韻腳與詩派封印，開啟大門！</p>
+          </div>
+        </div>
+
+        <!-- 學生資料輸入 -->
+        <div class="max-w-md mx-auto bg-white/80 border border-amber-900/20 rounded-xl p-5 mb-6 text-left shadow-sm">
+          <div class="grid grid-cols-3 gap-3">
+            <div class="col-span-1">
+              <label for="input-seat" class="block text-xs font-bold text-[#5c4a38] mb-1">座號</label>
+              <input id="input-seat" type="text" inputmode="numeric" maxlength="3" placeholder="例：05"
+                class="w-full px-3 py-2.5 rounded-lg border-2 border-amber-900/25 bg-[#fffdf8] text-[#241e1a] font-bold text-center focus:outline-none focus:border-[#b9382c]" />
+            </div>
+            <div class="col-span-2">
+              <label for="input-name" class="block text-xs font-bold text-[#5c4a38] mb-1">鑑定師姓名</label>
+              <input id="input-name" type="text" maxlength="12" placeholder="請輸入姓名"
+                class="w-full px-3 py-2.5 rounded-lg border-2 border-amber-900/25 bg-[#fffdf8] text-[#241e1a] font-bold focus:outline-none focus:border-[#b9382c]" />
+            </div>
+          </div>
+          <p id="intro-error" class="hidden text-xs font-bold text-[#b9382c] mt-2">⚠️ 請先輸入座號與姓名，才能領取藏詩閣通行證喔！</p>
+        </div>
+
+        <button id="btn-start" type="button"
+          class="w-full sm:w-auto px-10 py-4 rounded-xl bg-gradient-to-b from-[#c84336] to-[#9c2a1f] hover:from-[#d64c3e] hover:to-[#a82f23] text-amber-50 font-serif-tc font-bold text-lg sm:text-xl tracking-widest shadow-lg shadow-red-900/30 active:scale-95 transition">
+          🏮 點燃燈籠・進入藏詩閣
+        </button>
+      </section>
+
+      <!-- ==================== 關卡 1：詩人身分鎖 ==================== -->
+      <section id="screen-lock1" class="hidden parchment-panel rounded-2xl p-5 sm:p-8 animate-unlock">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-amber-900/20 pb-3 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded bg-[#b9382c] text-amber-50 text-xs font-bold mb-1">第一道機關</span>
+            <h2 class="font-serif-tc text-2xl sm:text-3xl font-black text-[#241e1a]">🔏 詩人身分鎖</h2>
+          </div>
+          <span class="text-xs sm:text-sm text-[#6b5a48] bg-amber-900/10 px-3 py-1.5 rounded-lg font-medium">
+            依序點選下方「詩人姓氏印章」填入四個凹槽
+          </span>
+        </div>
+
+        <!-- 四道線索題 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+          <div class="bg-white/75 border border-amber-900/20 rounded-xl p-3.5 flex items-start gap-3">
+            <span class="flex-shrink-0 w-7 h-7 rounded-full bg-[#241e1a] text-amber-200 font-bold text-sm flex items-center justify-center">1</span>
+            <p class="text-sm sm:text-base text-[#241e1a]">寫出<strong class="text-[#b9382c]">「孤舟蓑笠翁」</strong>的山水詩人姓什麼？</p>
+          </div>
+          <div class="bg-white/75 border border-amber-900/20 rounded-xl p-3.5 flex items-start gap-3">
+            <span class="flex-shrink-0 w-7 h-7 rounded-full bg-[#241e1a] text-amber-200 font-bold text-sm flex items-center justify-center">2</span>
+            <p class="text-sm sm:text-base text-[#241e1a]">寫出<strong class="text-[#b9382c]">「不教胡馬度陰山」</strong>的邊塞詩人姓什麼？</p>
+          </div>
+          <div class="bg-white/75 border border-amber-900/20 rounded-xl p-3.5 flex items-start gap-3">
+            <span class="flex-shrink-0 w-7 h-7 rounded-full bg-[#241e1a] text-amber-200 font-bold text-sm flex items-center justify-center">3</span>
+            <p class="text-sm sm:text-base text-[#241e1a]">寫出<strong class="text-[#b9382c]">「勸君莫打枝頭鳥」</strong>的寫實詩人姓什麼？</p>
+          </div>
+          <div class="bg-white/75 border border-amber-900/20 rounded-xl p-3.5 flex items-start gap-3">
+            <span class="flex-shrink-0 w-7 h-7 rounded-full bg-[#241e1a] text-amber-200 font-bold text-sm flex items-center justify-center">4</span>
+            <p class="text-sm sm:text-base text-[#241e1a]">寫出<strong class="text-[#b9382c]">「牧童遙指杏花村」</strong>的詩人姓什麼？</p>
+          </div>
+        </div>
+
+        <!-- 密碼凹槽 -->
+        <div class="bg-[#efe4cc] border-2 border-amber-900/25 rounded-xl p-4 sm:p-5 mb-5">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs sm:text-sm font-bold text-[#5c4a38]">印章密碼槽（點擊已填入的印章可取消）</span>
+            <button id="btn-clear-lock1" type="button" class="text-xs font-bold text-[#b9382c] hover:underline px-2 py-1">↺ 清除重選</button>
+          </div>
+          <div id="lock1-slots" class="grid grid-cols-4 gap-3 max-w-md mx-auto">
+            <button type="button" data-slot="0" class="code-slot h-16 sm:h-20 rounded-xl border-2 border-dashed border-amber-900/40 bg-white/60 font-serif-tc text-2xl sm:text-3xl font-black flex flex-col items-center justify-center">
+              <span class="slot-char text-amber-900/30">1</span>
+            </button>
+            <button type="button" data-slot="1" class="code-slot h-16 sm:h-20 rounded-xl border-2 border-dashed border-amber-900/40 bg-white/60 font-serif-tc text-2xl sm:text-3xl font-black flex flex-col items-center justify-center">
+              <span class="slot-char text-amber-900/30">2</span>
+            </button>
+            <button type="button" data-slot="2" class="code-slot h-16 sm:h-20 rounded-xl border-2 border-dashed border-amber-900/40 bg-white/60 font-serif-tc text-2xl sm:text-3xl font-black flex flex-col items-center justify-center">
+              <span class="slot-char text-amber-900/30">3</span>
+            </button>
+            <button type="button" data-slot="3" class="code-slot h-16 sm:h-20 rounded-xl border-2 border-dashed border-amber-900/40 bg-white/60 font-serif-tc text-2xl sm:text-3xl font-black flex flex-col items-center justify-center">
+              <span class="slot-char text-amber-900/30">4</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 詩人姓氏字磚區 -->
+        <div class="mb-6">
+          <p class="text-xs font-bold text-[#5c4a38] mb-2 text-center">請從下方點選對應的詩人姓氏印章：</p>
+          <div id="lock1-tiles" class="grid grid-cols-4 sm:grid-cols-8 gap-2.5 max-w-2xl mx-auto">
+            <!-- JS 動態產生 -->
+          </div>
+        </div>
+
+        <!-- 回饋訊息與確認按鈕 -->
+        <div id="lock1-feedback" class="hidden mb-4 p-3 rounded-xl text-sm font-bold text-center"></div>
+
+        <div class="text-center">
+          <button id="btn-submit-lock1" type="button"
+            class="w-full sm:w-auto px-10 py-3.5 rounded-xl bg-gradient-to-b from-[#2e7d67] to-[#1f5c4b] hover:from-[#369178] hover:to-[#246956] text-white font-serif-tc font-bold text-lg tracking-wider shadow-md active:scale-95 transition">
+            🔑 啟動第一道機關
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== 關卡 2：韻腳羅盤鎖 ==================== -->
+      <section id="screen-lock2" class="hidden parchment-panel rounded-2xl p-5 sm:p-8 animate-unlock">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-amber-900/20 pb-3 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded bg-[#b9382c] text-amber-50 text-xs font-bold mb-1">第二道機關</span>
+            <h2 class="font-serif-tc text-2xl sm:text-3xl font-black text-[#241e1a]">🧭 韻腳羅盤鎖</h2>
+          </div>
+          <span class="text-xs sm:text-sm text-[#6b5a48] bg-amber-900/10 px-3 py-1.5 rounded-lg font-medium">
+            同時解開三道韻腳推理，羅盤才會轉動！
+          </span>
+        </div>
+
+        <div class="space-y-5 mb-6">
+          <!-- 子謎題 2-1：找異類 -->
+          <div class="bg-white/80 border border-amber-900/20 rounded-xl p-4">
+            <div class="flex items-center gap-2 mb-2.5">
+              <span class="px-2 py-0.5 rounded bg-[#241e1a] text-amber-200 text-xs font-bold">推理 A</span>
+              <h3 class="font-bold text-sm sm:text-base text-[#241e1a]">
+                這六首詩裡，有五首都是「一、二、四句押韻」（共 3 個韻腳），<span class="text-[#b9382c]">唯獨哪一首只有 2 個韻腳</span>？
+              </h3>
+            </div>
+            <div id="lock2-q1-options" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <!-- JS 動態產生六首詩選項 -->
+            </div>
+          </div>
+
+          <!-- 子謎題 2-2：找交集 -->
+          <div class="bg-white/80 border border-amber-900/20 rounded-xl p-4">
+            <div class="flex items-center gap-2 mb-2.5">
+              <span class="px-2 py-0.5 rounded bg-[#241e1a] text-amber-200 text-xs font-bold">推理 B</span>
+              <h3 class="font-bold text-sm sm:text-base text-[#241e1a]">
+                李白《獨坐敬亭山》與王昌齡《出塞》風格迥異，卻<span class="text-[#b9382c]">共用了同一個韻腳字</span>，是哪個字？
+              </h3>
+            </div>
+            <div id="lock2-q2-options" class="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+              <!-- JS 動態產生字磚 -->
+            </div>
+          </div>
+
+          <!-- 子謎題 2-3：三韻合一 -->
+          <div class="bg-white/80 border border-amber-900/20 rounded-xl p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-[#241e1a] text-amber-200 text-xs font-bold">推理 C</span>
+                <h3 class="font-bold text-sm sm:text-base text-[#241e1a]">
+                  依序選出這三首詩的<span class="text-[#b9382c]">最後一個韻腳字</span>：
+                </h3>
+              </div>
+              <button id="btn-clear-lock2c" type="button" class="text-xs font-bold text-[#b9382c] hover:underline px-2 py-1">↺ 清除重選</button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5 max-w-md mx-auto mb-3 text-center">
+              <div>
+                <div class="text-xs font-bold text-[#5c4a38] mb-1">《春曉》末字</div>
+                <button type="button" data-cslot="0" class="code-slot w-full h-14 rounded-xl border-2 border-dashed border-amber-900/40 bg-[#f7f1e1] font-serif-tc text-2xl font-black flex items-center justify-center">
+                  <span class="cslot-char text-amber-900/30">？</span>
+                </button>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-[#5c4a38] mb-1">《江雪》末字</div>
+                <button type="button" data-cslot="1" class="code-slot w-full h-14 rounded-xl border-2 border-dashed border-amber-900/40 bg-[#f7f1e1] font-serif-tc text-2xl font-black flex items-center justify-center">
+                  <span class="cslot-char text-amber-900/30">？</span>
+                </button>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-[#5c4a38] mb-1">《清明》末字</div>
+                <button type="button" data-cslot="2" class="code-slot w-full h-14 rounded-xl border-2 border-dashed border-amber-900/40 bg-[#f7f1e1] font-serif-tc text-2xl font-black flex items-center justify-center">
+                  <span class="cslot-char text-amber-900/30">？</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="lock2-q3-tiles" class="grid grid-cols-3 sm:grid-cols-9 gap-2 max-w-2xl mx-auto">
+              <!-- JS 動態產生 9 個韻腳字磚 -->
+            </div>
+          </div>
+        </div>
+
+        <div id="lock2-feedback" class="hidden mb-4 p-3 rounded-xl text-sm font-bold text-center"></div>
+
+        <div class="text-center">
+          <button id="btn-submit-lock2" type="button"
+            class="w-full sm:w-auto px-10 py-3.5 rounded-xl bg-gradient-to-b from-[#2e7d67] to-[#1f5c4b] hover:from-[#369178] hover:to-[#246956] text-white font-serif-tc font-bold text-lg tracking-wider shadow-md active:scale-95 transition">
+            🧭 轉動韻腳羅盤
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== 關卡 3：終極逃脫大門 ==================== -->
+      <section id="screen-lock3" class="hidden parchment-panel rounded-2xl p-5 sm:p-8 animate-unlock">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-amber-900/20 pb-3 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded bg-[#b9382c] text-amber-50 text-xs font-bold mb-1">終極機關</span>
+            <h2 class="font-serif-tc text-2xl sm:text-3xl font-black text-[#241e1a]">🚪 藏詩閣總大門</h2>
+          </div>
+          <span class="text-xs sm:text-sm text-[#6b5a48] bg-amber-900/10 px-3 py-1.5 rounded-lg font-medium">
+            只差最後一步就能推開大門！
+          </span>
+        </div>
+
+        <div class="bg-[#241e1a] text-amber-100 rounded-xl p-4 sm:p-5 mb-5 border-2 border-amber-500/40 text-center">
+          <p class="text-xs text-amber-300/80 mb-1">門扉上的最後一道古詩封印</p>
+          <p class="font-serif-tc text-lg sm:text-xl tracking-widest leading-loose">
+            「誰道群生性命<span class="text-amber-400 underline">？</span> 一般骨肉一般<span class="text-amber-400 underline">？</span><br />
+            勸君莫打枝頭鳥，子在巢中望母<span class="text-amber-400 underline">？</span>」
+          </p>
+        </div>
+
+        <div class="space-y-5 mb-6">
+          <!-- 步驟 1：《鳥》的三個韻腳 -->
+          <div class="bg-white/80 border border-amber-900/20 rounded-xl p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="font-bold text-sm sm:text-base text-[#241e1a]">
+                1. 請依序填入《鳥》這首詩的<span class="text-[#b9382c]">三個韻腳字</span>：
+              </h3>
+              <button id="btn-clear-lock3" type="button" class="text-xs font-bold text-[#b9382c] hover:underline px-2 py-1">↺ 清除重選</button>
+            </div>
+
+            <div id="lock3-slots" class="grid grid-cols-3 gap-3 max-w-xs mx-auto mb-4">
+              <button type="button" data-fslot="0" class="code-slot h-16 rounded-xl border-2 border-dashed border-amber-900/40 bg-[#f7f1e1] font-serif-tc text-2xl sm:text-3xl font-black flex items-center justify-center">
+                <span class="fslot-char text-amber-900/30">一</span>
+              </button>
+              <button type="button" data-fslot="1" class="code-slot h-16 rounded-xl border-2 border-dashed border-amber-900/40 bg-[#f7f1e1] font-serif-tc text-2xl sm:text-3xl font-black flex items-center justify-center">
+                <span class="fslot-char text-amber-900/30">二</span>
+              </button>
+              <button type="button" data-fslot="2" class="code-slot h-16 rounded-xl border-2 border-dashed border-amber-900/40 bg-[#f7f1e1] font-serif-tc text-2xl sm:text-3xl font-black flex items-center justify-center">
+                <span class="fslot-char text-amber-900/30">三</span>
+              </button>
+            </div>
+
+            <div id="lock3-tiles" class="grid grid-cols-3 sm:grid-cols-6 gap-2.5 max-w-lg mx-auto">
+              <!-- JS 動態產生 -->
+            </div>
+          </div>
+
+          <!-- 步驟 2：選出作者與詩派 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-white/80 border border-amber-900/20 rounded-xl p-4">
+              <h3 class="font-bold text-sm sm:text-base text-[#241e1a] mb-2.5">2. 這首詩的作者是？</h3>
+              <div id="lock3-poet-options" class="grid grid-cols-2 gap-2">
+                <!-- JS 動態產生 -->
+              </div>
+            </div>
+
+            <div class="bg-white/80 border border-amber-900/20 rounded-xl p-4">
+              <h3 class="font-bold text-sm sm:text-base text-[#241e1a] mb-2.5">3. 這首詩屬於哪個詩派？</h3>
+              <div id="lock3-school-options" class="grid grid-cols-2 gap-2">
+                <!-- JS 動態產生 -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="lock3-feedback" class="hidden mb-4 p-3 rounded-xl text-sm font-bold text-center"></div>
+
+        <div class="text-center">
+          <button id="btn-submit-lock3" type="button"
+            class="w-full sm:w-auto px-10 py-4 rounded-xl bg-gradient-to-b from-[#c84336] to-[#9c2a1f] hover:from-[#d64c3e] hover:to-[#a82f23] text-amber-50 font-serif-tc font-bold text-lg sm:text-xl tracking-widest shadow-lg active:scale-95 transition">
+            🔓 解除封印・推開藏詩閣大門
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== 畫面 4：逃脫成功證書 ==================== -->
+      <section id="screen-victory" class="hidden animate-unlock">
+        <!-- 證書本體（專為平板截圖繳交 Loilonote 最佳化） -->
+        <div id="certificate-card" class="parchment-panel rounded-2xl p-6 sm:p-10 relative overflow-hidden border-4 border-[#b8924a]">
+          <!-- 四角裝飾線 -->
+          <div class="pointer-events-none absolute inset-3 border-2 border-amber-900/25 rounded-xl"></div>
+
+          <div class="relative z-10 text-center">
+            <div class="inline-block px-4 py-1 rounded-full bg-[#2e7d67] text-white text-xs sm:text-sm font-bold tracking-widest mb-3">
+              ✨ 密室逃脫成功 ✨
+            </div>
+
+            <h2 class="font-serif-tc text-3xl sm:text-4xl font-black text-[#241e1a] tracking-wider mb-1">
+              大唐詩派鑑定師・通關證書
+            </h2>
+            <p class="text-xs sm:text-sm text-[#6b5a48] mb-6">
+              茲證明下列鑑定師已憑藉深厚的唐詩功力，成功破解三道藏詩閣機關！
+            </p>
+
+            <!-- 學生資料與成績框 -->
+            <div class="max-w-xl mx-auto bg-white/85 border-2 border-amber-900/20 rounded-xl p-5 mb-6 shadow-sm">
+              <div class="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-6 pb-4 mb-4 border-b border-amber-900/15">
+                <div>
+                  <span class="text-xs text-[#6b5a48] block">座號</span>
+                  <span id="cert-seat" class="font-serif-tc text-2xl font-black text-[#241e1a]">--</span>
+                </div>
+                <div class="hidden sm:block w-px h-8 bg-amber-900/20"></div>
+                <div>
+                  <span class="text-xs text-[#6b5a48] block">鑑定師姓名</span>
+                  <span id="cert-name" class="font-serif-tc text-2xl sm:text-3xl font-black text-[#b9382c]">--</span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-3 text-center">
+                <div class="bg-[#f7f1e1] rounded-lg p-2.5">
+                  <div class="text-xs text-[#6b5a48]">逃脫耗時</div>
+                  <div id="cert-time" class="font-mono text-lg sm:text-xl font-bold text-[#241e1a]">00:00</div>
+                </div>
+                <div class="bg-[#f7f1e1] rounded-lg p-2.5">
+                  <div class="text-xs text-[#6b5a48]">錦囊次數</div>
+                  <div id="cert-hints" class="font-mono text-lg sm:text-xl font-bold text-[#241e1a]">0 次</div>
+                </div>
+                <div class="bg-[#f7f1e1] rounded-lg p-2.5">
+                  <div class="text-xs text-[#6b5a48]">獲得稱號</div>
+                  <div id="cert-rank" class="font-serif-tc text-sm sm:text-base font-black text-[#2e7d67] mt-0.5">--</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 底部落款與朱紅印章 -->
+            <div class="max-w-xl mx-auto flex items-center justify-between px-2">
+              <div class="text-left text-xs text-[#6b5a48]">
+                <p class="font-bold text-[#241e1a]">📸 繳交任務提醒</p>
+                <p>請直接截圖此證書畫面，繳交至 Loilonote 繳交箱！</p>
+                <p id="cert-date" class="mt-1 text-[11px] opacity-75"></p>
+              </div>
+              <div class="cert-stamp font-serif-tc font-black text-sm sm:text-base px-3 py-2 rounded-md leading-tight select-none">
+                大唐<br />鑑定合格
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 重玩按鈕（放在證書外，方便截圖時可選擇不截入） -->
+        <div class="text-center mt-5">
+          <button id="btn-restart" type="button"
+            class="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/30 text-amber-200 text-sm font-medium transition">
+            🔄 重新挑戰藏詩閣
+          </button>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ==================== 提示錦囊彈窗 ==================== -->
+  <div id="modal-hint" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="parchment-panel rounded-2xl max-w-md w-full p-6 animate-unlock">
+      <div class="flex items-center justify-between border-b border-amber-900/20 pb-3 mb-4">
+        <h3 class="font-serif-tc text-xl font-black text-[#241e1a]">📜 藏詩閣錦囊提示</h3>
+        <button id="btn-close-hint" type="button" class="w-8 h-8 rounded-full bg-amber-900/10 hover:bg-amber-900/20 text-[#241e1a] font-bold">✕</button>
+      </div>
+      <p id="hint-text" class="text-sm sm:text-base text-[#3b2f24] leading-relaxed mb-5"></p>
+      <div class="text-right">
+        <button id="btn-ok-hint" type="button" class="px-5 py-2 rounded-lg bg-[#241e1a] text-amber-200 font-bold text-sm">
+          收起錦囊，繼續解謎
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 關卡切換過場彈窗 ==================== -->
+  <div id="modal-transition" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#1c2233] border-2 border-amber-400/60 rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl animate-unlock">
+      <div class="text-5xl mb-3">🔓</div>
+      <h3 id="trans-title" class="font-serif-tc text-2xl font-bold text-amber-300 mb-2">機關已解開！</h3>
+      <p id="trans-desc" class="text-sm text-slate-200 leading-relaxed mb-5"></p>
+      <button id="btn-next-stage" type="button"
+        class="w-full py-3 rounded-xl bg-gradient-to-b from-amber-500 to-amber-600 text-slate-950 font-bold text-base tracking-wider active:scale-95 transition">
+        前往下一道機關 →
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 《大唐藏詩閣・密室逃脫》核心邏輯
+     * 單檔完整執行，無需後端與登入，專為平板瀏覽器優化
+     */
+    (() => {
+      // ================== 遊戲狀態 ==================
+      const state = {
+        seat: '',
+        name: '',
+        stage: 0, // 0: intro, 1: lock1, 2: lock2, 3: lock3, 4: victory
+        seconds: 0,
+        timerId: null,
+        hintsUsed: 0,
+        wrongAttempts: 0,
+        soundEnabled: true,
+
+        // 關卡 1 狀態：4 個印章槽
+        lock1Answer: ['柳', '王', '白', '杜'],
+        lock1Selected: [null, null, null, null],
+
+        // 關卡 2 狀態：三道韻腳推理
+        lock2Q1Selected: null, // 正解: '獨坐敬亭山'
+        lock2Q2Selected: null, // 正解: '山'
+        lock2Q3Answer: ['少', '雪', '村'],
+        lock2Q3Selected: [null, null, null],
+
+        // 關卡 3 狀態：《鳥》韻腳 + 作者 + 詩派
+        lock3RhymeAnswer: ['微', '皮', '歸'],
+        lock3RhymeSelected: [null, null, null],
+        lock3PoetSelected: null,   // 正解: '白居易'
+        lock3SchoolSelected: null  // 正解: '社會寫實派'
+      };
+
+      // 各關卡提示錦囊（引導學生回頭看學習卡筆記）
+      const HINTS = {
+        1: '快翻開你的《詩派解說學習卡》！依序找出這四首詩的作者：《江雪》、《出塞》、《鳥》、《清明》，只需要填入他們的「姓氏」喔！',
+        2: '【推理 A】仔細看每首詩第一句的最後一個字，只有一首沒押韻（只有兩個韻腳）。\n【推理 B】對照《獨坐敬亭山》與《出塞》的最後一個字！\n【推理 C】找出《春曉》、《江雪》、《清明》三首詩的「最後一個字」。',
+        3: '唸唸看《鳥》：「誰道群生性命微？一般骨肉一般皮。勸君莫打枝頭鳥，子在巢中望母歸。」作者寫詩非常白話、關懷生命喔！'
+      };
+
+      // ================== 音效引擎 (Tone.js) ==================
+      let synth = null;
+      function initAudio() {
+        try {
+          if (!synth && typeof Tone !== 'undefined') {
+            Tone.start();
+            synth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'triangle' },
+              envelope: { attack: 0.02, decay: 0.18, sustain: 0.1, release: 0.4 }
+            }).toDestination();
+            synth.volume.value = -10;
+          }
+        } catch (e) {
+          // 忽略部分瀏覽器音效限制
+        }
+      }
+
+      function playSound(type) {
+        if (!state.soundEnabled) return;
+        try {
+          if (!synth) initAudio();
+          if (!synth) return;
+          const now = Tone.now();
+          if (type === 'click') {
+            synth.triggerAttackRelease('C5', '16n', now);
+          } else if (type === 'remove') {
+            synth.triggerAttackRelease('A4', '16n', now);
+          } else if (type === 'error') {
+            synth.triggerAttackRelease(['D3', 'Eb3'], '8n', now);
+          } else if (type === 'unlock') {
+            // 五聲音階解鎖音效 (宮商角徵羽)
+            ['C5', 'D5', 'E5', 'G5', 'A5'].forEach((note, idx) => {
+              synth.triggerAttackRelease(note, '8n', now + idx * 0.08);
+            });
+          } else if (type === 'victory') {
+            ['C5', 'E5', 'G5', 'A5', 'C6'].forEach((note, idx) => {
+              synth.triggerAttackRelease(note, '4n', now + idx * 0.12);
+            });
+          }
+        } catch (e) {
+          // 安全略過
+        }
+      }
+
+      // ================== 工具函式 ==================
+      const $ = (id) => document.getElementById(id);
+
+      function formatTime(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+
+      function startTimer() {
+        stopTimer();
+        state.timerId = setInterval(() => {
+          state.seconds++;
+          $('hud-timer').textContent = formatTime(state.seconds);
+        }, 1000);
+      }
+
+      function stopTimer() {
+        if (state.timerId) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+      }
+
+      function showScreen(screenId) {
+        ['screen-intro', 'screen-lock1', 'screen-lock2', 'screen-lock3', 'screen-victory'].forEach(id => {
+          $(id).classList.add('hidden');
+        });
+        $(screenId).classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function updateProgressHUD() {
+        for (let i = 1; i <= 3; i++) {
+          const el = $(`prog-${i}`);
+          const icon = el.querySelector('.lock-icon');
+          if (state.stage > i) {
+            icon.textContent = '🔓';
+            el.className = 'flex items-center gap-1 text-xs sm:text-sm font-bold text-emerald-400';
+          } else if (state.stage === i) {
+            icon.textContent = '🔒';
+            el.className = 'flex items-center gap-1 text-xs sm:text-sm font-bold text-amber-300';
+          } else {
+            icon.textContent = '🔒';
+            el.className = 'flex items-center gap-1 text-xs sm:text-sm font-medium text-slate-500';
+          }
+        }
+      }
+
+      function showFeedback(elId, message, isError = true) {
+        const el = $(elId);
+        el.textContent = message;
+        el.classList.remove('hidden', 'bg-red-100', 'text-[#b9382c]', 'border-red-300', 'bg-emerald-100', 'text-emerald-800', 'border-emerald-300', 'animate-shake');
+        if (isError) {
+          el.classList.add('bg-red-100', 'text-[#b9382c]', 'border', 'border-red-300', 'animate-shake');
+          void el.offsetWidth; // 觸發重繪讓搖晃動畫可重複播放
+        } else {
+          el.classList.add('bg-emerald-100', 'text-emerald-800', 'border', 'border-emerald-300');
+        }
+      }
+
+      function hideFeedback(elId) {
+        $(elId).classList.add('hidden');
+      }
+
+      // ================== 關卡 1：詩人身分鎖 ==================
+      const LOCK1_POOL = ['李', '孟', '柳', '王', '杜', '白', '賀', '蘇'];
+
+      function renderLock1() {
+        const tilesContainer = $('lock1-tiles');
+        tilesContainer.innerHTML = '';
+
+        LOCK1_POOL.forEach((char) => {
+          const isUsed = state.lock1Selected.includes(char);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = char;
+          btn.className = `seal-tile h-14 sm:h-16 rounded-xl border-2 border-[#8f241a] bg-[#fffaf0] hover:bg-amber-100 text-[#8f241a] font-serif-tc text-2xl font-black shadow-sm flex items-center justify-center ${isUsed ? 'used' : ''}`;
+          btn.addEventListener('click', () => {
+            const emptyIdx = state.lock1Selected.indexOf(null);
+            if (emptyIdx === -1) return;
+            state.lock1Selected[emptyIdx] = char;
+            playSound('click');
+            hideFeedback('lock1-feedback');
+            renderLock1();
+          });
+          tilesContainer.appendChild(btn);
+        });
+
+        // 更新 4 個凹槽
+        const slotBtns = document.querySelectorAll('#lock1-slots [data-slot]');
+        slotBtns.forEach((btn, idx) => {
+          const val = state.lock1Selected[idx];
+          const span = btn.querySelector('.slot-char');
+          if (val) {
+            btn.classList.add('filled');
+            span.textContent = val;
+            span.classList.remove('text-amber-900/30');
+          } else {
+            btn.classList.remove('filled');
+            span.textContent = String(idx + 1);
+            span.classList.add('text-amber-900/30');
+          }
+        });
+      }
+
+      document.querySelectorAll('#lock1-slots [data-slot]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.slot);
+          if (state.lock1Selected[idx] !== null) {
+            state.lock1Selected[idx] = null;
+            playSound('remove');
+            hideFeedback('lock1-feedback');
+            renderLock1();
+          }
+        });
+      });
+
+      $('btn-clear-lock1').addEventListener('click', () => {
+        state.lock1Selected = [null, null, null, null];
+        playSound('remove');
+        hideFeedback('lock1-feedback');
+        renderLock1();
+      });
+
+      $('btn-submit-lock1').addEventListener('click', () => {
+        if (state.lock1Selected.includes(null)) {
+          playSound('error');
+          showFeedback('lock1-feedback', '⚠️ 四個印章槽都要填滿，機關才能啟動喔！');
+          return;
+        }
+        const isCorrect = state.lock1Selected.every((v, i) => v === state.lock1Answer[i]);
+        if (isCorrect) {
+          playSound('unlock');
+          openTransitionModal(
+            '第一道機關已解開！',
+            '四位詩人的印章完全吻合（柳宗元、王昌齡、白居易、杜牧），藏詩閣的「韻腳羅盤」緩緩升起了！',
+            2
+          );
+        } else {
+          state.wrongAttempts++;
+          playSound('error');
+          showFeedback('lock1-feedback', '❌ 印章順序有誤，機關毫無反應！請對照學習卡再檢查一次。');
+        }
+      });
+
+      // ================== 關卡 2：韻腳羅盤鎖 ==================
+      const LOCK2_POEMS = ['獨坐敬亭山', '春曉', '江雪', '出塞', '清明', '鳥'];
+      const LOCK2_SHARED_POOL = ['盡', '閒', '山', '關', '還', '月'];
+      const LOCK2_LAST_POOL = ['曉', '鳥', '少', '絕', '滅', '雪', '紛', '魂', '村'];
+
+      function renderLock2() {
+        // 推理 A：六首詩
+        const q1Box = $('lock2-q1-options');
+        q1Box.innerHTML = '';
+        LOCK2_POEMS.forEach((poem) => {
+          const selected = state.lock2Q1Selected === poem;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = `《${poem}》`;
+          btn.className = `seal-tile py-3 px-2 rounded-xl border-2 text-sm sm:text-base font-bold transition ${
+            selected
+              ? 'bg-[#b9382c] text-white border-[#8f241a] shadow-md'
+              : 'bg-[#f7f1e1] text-[#241e1a] border-amber-900/25 hover:bg-amber-100'
+          }`;
+          btn.addEventListener('click', () => {
+            state.lock2Q1Selected = poem;
+            playSound('click');
+            hideFeedback('lock2-feedback');
+            renderLock2();
+          });
+          q1Box.appendChild(btn);
+        });
+
+        // 推理 B：共用韻腳字
+        const q2Box = $('lock2-q2-options');
+        q2Box.innerHTML = '';
+        LOCK2_SHARED_POOL.forEach((char) => {
+          const selected = state.lock2Q2Selected === char;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = char;
+          btn.className = `seal-tile h-12 sm:h-14 rounded-xl border-2 font-serif-tc text-xl sm:text-2xl font-black transition ${
+            selected
+              ? 'bg-[#b9382c] text-white border-[#8f241a] shadow-md'
+              : 'bg-[#f7f1e1] text-[#241e1a] border-amber-900/25 hover:bg-amber-100'
+          }`;
+          btn.addEventListener('click', () => {
+            state.lock2Q2Selected = char;
+            playSound('click');
+            hideFeedback('lock2-feedback');
+            renderLock2();
+          });
+          q2Box.appendChild(btn);
+        });
+
+        // 推理 C：三個末韻字磚
+        const q3Box = $('lock2-q3-tiles');
+        q3Box.innerHTML = '';
+        LOCK2_LAST_POOL.forEach((char) => {
+          const isUsed = state.lock2Q3Selected.includes(char);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = char;
+          btn.className = `seal-tile h-12 rounded-xl border-2 border-amber-900/30 bg-[#fffaf0] hover:bg-amber-100 text-[#241e1a] font-serif-tc text-xl font-black ${isUsed ? 'used' : ''}`;
+          btn.addEventListener('click', () => {
+            const emptyIdx = state.lock2Q3Selected.indexOf(null);
+            if (emptyIdx === -1) return;
+            state.lock2Q3Selected[emptyIdx] = char;
+            playSound('click');
+            hideFeedback('lock2-feedback');
+            renderLock2();
+          });
+          q3Box.appendChild(btn);
+        });
+
+        // 更新推理 C 槽位
+        document.querySelectorAll('[data-cslot]').forEach((btn, idx) => {
+          const val = state.lock2Q3Selected[idx];
+          const span = btn.querySelector('.cslot-char');
+          if (val) {
+            btn.classList.add('filled');
+            span.textContent = val;
+            span.classList.remove('text-amber-900/30');
+          } else {
+            btn.classList.remove('filled');
+            span.textContent = '？';
+            span.classList.add('text-amber-900/30');
+          }
+        });
+      }
+
+      document.querySelectorAll('[data-cslot]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.cslot);
+          if (state.lock2Q3Selected[idx] !== null) {
+            state.lock2Q3Selected[idx] = null;
+            playSound('remove');
+            hideFeedback('lock2-feedback');
+            renderLock2();
+          }
+        });
+      });
+
+      $('btn-clear-lock2c').addEventListener('click', () => {
+        state.lock2Q3Selected = [null, null, null];
+        playSound('remove');
+        hideFeedback('lock2-feedback');
+        renderLock2();
+      });
+
+      $('btn-submit-lock2').addEventListener('click', () => {
+        if (!state.lock2Q1Selected || !state.lock2Q2Selected || state.lock2Q3Selected.includes(null)) {
+          playSound('error');
+          showFeedback('lock2-feedback', '⚠️ 請先完成「推理 A、B、C」三個部分，才能轉動羅盤！');
+          return;
+        }
+
+        const ok1 = state.lock2Q1Selected === '獨坐敬亭山';
+        const ok2 = state.lock2Q2Selected === '山';
+        const ok3 = state.lock2Q3Selected.every((v, i) => v === state.lock2Q3Answer[i]);
+
+        if (ok1 && ok2 && ok3) {
+          playSound('unlock');
+          openTransitionModal(
+            '韻腳羅盤轉動成功！',
+            '太厲害了！你精準抓出了《獨坐敬亭山》的二四句押韻、共用韻字「山」與「少・雪・村」，現在來到最後一道藏詩閣總大門！',
+            3
+          );
+        } else {
+          state.wrongAttempts++;
+          playSound('error');
+          const wrongList = [];
+          if (!ok1) wrongList.push('推理 A');
+          if (!ok2) wrongList.push('推理 B');
+          if (!ok3) wrongList.push('推理 C');
+          showFeedback('lock2-feedback', `❌ 羅盤卡住了！請再檢查一下【${wrongList.join('、')}】的答案喔！`);
+        }
+      });
+
+      // ================== 關卡 3：終極藏詩閣大門 ==================
+      const LOCK3_RHYME_POOL = ['微', '鳥', '皮', '巢', '歸', '生'];
+      const LOCK3_POETS = ['李白', '孟浩然', '杜牧', '白居易'];
+      const LOCK3_SCHOOLS = ['浪漫飄逸派', '山水田園派', '邊塞戰爭派', '社會寫實派'];
+
+      function renderLock3() {
+        // 1. 韻腳字磚
+        const tilesBox = $('lock3-tiles');
+        tilesBox.innerHTML = '';
+        LOCK3_RHYME_POOL.forEach((char) => {
+          const isUsed = state.lock3RhymeSelected.includes(char);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = char;
+          btn.className = `seal-tile h-14 rounded-xl border-2 border-[#8f241a] bg-[#fffaf0] hover:bg-amber-100 text-[#8f241a] font-serif-tc text-2xl font-black ${isUsed ? 'used' : ''}`;
+          btn.addEventListener('click', () => {
+            const emptyIdx = state.lock3RhymeSelected.indexOf(null);
+            if (emptyIdx === -1) return;
+            state.lock3RhymeSelected[emptyIdx] = char;
+            playSound('click');
+            hideFeedback('lock3-feedback');
+            renderLock3();
+          });
+          tilesBox.appendChild(btn);
+        });
+
+        const placeholders = ['一', '二', '三'];
+        document.querySelectorAll('[data-fslot]').forEach((btn, idx) => {
+          const val = state.lock3RhymeSelected[idx];
+          const span = btn.querySelector('.fslot-char');
+          if (val) {
+            btn.classList.add('filled');
+            span.textContent = val;
+            span.classList.remove('text-amber-900/30');
+          } else {
+            btn.classList.remove('filled');
+            span.textContent = placeholders[idx];
+            span.classList.add('text-amber-900/30');
+          }
+        });
+
+        // 2. 作者選項
+        const poetBox = $('lock3-poet-options');
+        poetBox.innerHTML = '';
+        LOCK3_POETS.forEach((poet) => {
+          const selected = state.lock3PoetSelected === poet;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = poet;
+          btn.className = `seal-tile py-3 rounded-xl border-2 font-bold text-sm sm:text-base transition ${
+            selected
+              ? 'bg-[#b9382c] text-white border-[#8f241a]'
+              : 'bg-[#f7f1e1] text-[#241e1a] border-amber-900/25 hover:bg-amber-100'
+          }`;
+          btn.addEventListener('click', () => {
+            state.lock3PoetSelected = poet;
+            playSound('click');
+            hideFeedback('lock3-feedback');
+            renderLock3();
+          });
+          poetBox.appendChild(btn);
+        });
+
+        // 3. 詩派選項
+        const schoolBox = $('lock3-school-options');
+        schoolBox.innerHTML = '';
+        LOCK3_SCHOOLS.forEach((school) => {
+          const selected = state.lock3SchoolSelected === school;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = school;
+          btn.className = `seal-tile py-3 rounded-xl border-2 font-bold text-sm sm:text-base transition ${
+            selected
+              ? 'bg-[#b9382c] text-white border-[#8f241a]'
+              : 'bg-[#f7f1e1] text-[#241e1a] border-amber-900/25 hover:bg-amber-100'
+          }`;
+          btn.addEventListener('click', () => {
+            state.lock3SchoolSelected = school;
+            playSound('click');
+            hideFeedback('lock3-feedback');
+            renderLock3();
+          });
+          schoolBox.appendChild(btn);
+        });
+      }
+
+      document.querySelectorAll('[data-fslot]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.fslot);
+          if (state.lock3RhymeSelected[idx] !== null) {
+            state.lock3RhymeSelected[idx] = null;
+            playSound('remove');
+            hideFeedback('lock3-feedback');
+            renderLock3();
+          }
+        });
+      });
+
+      $('btn-clear-lock3').addEventListener('click', () => {
+        state.lock3RhymeSelected = [null, null, null];
+        playSound('remove');
+        hideFeedback('lock3-feedback');
+        renderLock3();
+      });
+
+      $('btn-submit-lock3').addEventListener('click', () => {
+        if (state.lock3RhymeSelected.includes(null) || !state.lock3PoetSelected || !state.lock3SchoolSelected) {
+          playSound('error');
+          showFeedback('lock3-feedback', '⚠️ 請完整填入三個韻腳、作者與所屬詩派，才能解除封印！');
+          return;
+        }
+
+        const okRhyme = state.lock3RhymeSelected.every((v, i) => v === state.lock3RhymeAnswer[i]);
+        const okPoet = state.lock3PoetSelected === '白居易';
+        const okSchool = state.lock3SchoolSelected === '社會寫實派';
+
+        if (okRhyme && okPoet && okSchool) {
+          playSound('victory');
+          showVictoryScreen();
+        } else {
+          state.wrongAttempts++;
+          playSound('error');
+          const wrongParts = [];
+          if (!okRhyme) wrongParts.push('三個韻腳順序');
+          if (!okPoet) wrongParts.push('作者');
+          if (!okSchool) wrongParts.push('所屬詩派');
+          showFeedback('lock3-feedback', `❌ 封印尚未解除！請再確認【${wrongParts.join('、')}】喔！`);
+        }
+      });
+
+      // ================== 過場與勝利證書 ==================
+      let pendingNextStage = 2;
+      function openTransitionModal(title, desc, nextStage) {
+        pendingNextStage = nextStage;
+        $('trans-title').textContent = title;
+        $('trans-desc').textContent = desc;
+        $('modal-transition').classList.remove('hidden');
+      }
+
+      $('btn-next-stage').addEventListener('click', () => {
+        $('modal-transition').classList.add('hidden');
+        state.stage = pendingNextStage;
+        updateProgressHUD();
+        if (state.stage === 2) {
+          renderLock2();
+          showScreen('screen-lock2');
+        } else if (state.stage === 3) {
+          renderLock3();
+          showScreen('screen-lock3');
+        }
+      });
+
+      function showVictoryScreen() {
+        stopTimer();
+        state.stage = 4;
+        updateProgressHUD();
+
+        // 依據提示與錯誤次數頒發稱號
+        let rank = '大唐詩派解謎高手';
+        if (state.hintsUsed === 0 && state.wrongAttempts <= 1) {
+          rank = '詩仙級・特等鑑定師';
+        } else if (state.hintsUsed <= 1 && state.wrongAttempts <= 3) {
+          rank = '翰林院・首席鑑定師';
+        }
+
+        $('cert-seat').textContent = `${state.seat} 號`;
+        $('cert-name').textContent = state.name;
+        $('cert-time').textContent = formatTime(state.seconds);
+        $('cert-hints').textContent = `${state.hintsUsed} 次`;
+        $('cert-rank').textContent = rank;
+
+        const now = new Date();
+        $('cert-date').textContent = `認證日期：${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}`;
+
+        showScreen('screen-victory');
+      }
+
+      // ================== 開始、錦囊、音效與重玩 ==================
+      $('btn-start').addEventListener('click', () => {
+        const seatVal = $('input-seat').value.trim();
+        const nameVal = $('input-name').value.trim();
+        if (!seatVal || !nameVal) {
+          $('intro-error').classList.remove('hidden');
+          return;
+        }
+        $('intro-error').classList.add('hidden');
+        initAudio();
+        playSound('unlock');
+
+        state.seat = seatVal;
+        state.name = nameVal;
+        state.stage = 1;
+        state.seconds = 0;
+        state.hintsUsed = 0;
+        state.wrongAttempts = 0;
+
+        $('hud-player').textContent = `${state.seat}號 ${state.name}`;
+        $('hud-timer').textContent = '00:00';
+        $('hud-bar').classList.remove('hidden');
+
+        updateProgressHUD();
+        renderLock1();
+        showScreen('screen-lock1');
+        startTimer();
+      });
+
+      $('btn-hint').addEventListener('click', () => {
+        if (state.stage < 1 || state.stage > 3) return;
+        state.hintsUsed++;
+        playSound('click');
+        $('hint-text').innerText = HINTS[state.stage];
+        $('modal-hint').classList.remove('hidden');
+      });
+
+      const closeHint = () => $('modal-hint').classList.add('hidden');
+      $('btn-close-hint').addEventListener('click', closeHint);
+      $('btn-ok-hint').addEventListener('click', closeHint);
+
+      $('btn-sound').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        $('btn-sound').textContent = state.soundEnabled ? '🔊' : '🔇';
+        if (state.soundEnabled) playSound('click');
+      });
+
+      $('btn-restart').addEventListener('click', () => {
+        stopTimer();
+        state.stage = 0;
+        state.seconds = 0;
+        state.hintsUsed = 0;
+        state.wrongAttempts = 0;
+        state.lock1Selected = [null, null, null, null];
+        state.lock2Q1Selected = null;
+        state.lock2Q2Selected = null;
+        state.lock2Q3Selected = [null, null, null];
+        state.lock3RhymeSelected = [null, null, null];
+        state.lock3PoetSelected = null;
+        state.lock3SchoolSelected = null;
+
+        hideFeedback('lock1-feedback');
+        hideFeedback('lock2-feedback');
+        hideFeedback('lock3-feedback');
+        $('hud-bar').classList.add('hidden');
+        showScreen('screen-intro');
+      });
+    })();
+  </script>
+</body>
+</html>
